@@ -128,7 +128,7 @@ function smartField(values, q, parts, start, score) { for (const v of values) { 
 if (typeof module !== 'undefined') module.exports = { LookupIndex, norm, normHV };
 else {
   const index = new LookupIndex();
-  let matches = [], request = 0, loading = false, loaded = false;
+  let matchesByGroup = [], pageSize = 24, request = 0, loading = false, loaded = false;
   async function loadPrimary() {
     if (loading || loaded) return;
     loading = true;
@@ -144,18 +144,29 @@ else {
     } catch (_) { postMessage({ type: 'load-error' }); }
     finally { loading = false; }
   }
-function page(offset = 0) {
-    postMessage({ type: 'results', request, offset, count: matches.length, rows: matches.slice(offset, offset + 24).map(i => {
+  function rowsFor(group, offset) {
+    return group.matches.slice(offset, offset + pageSize).map(i => {
       const row = index.rows[i], simplified = canonicalHanzi(row[1]);
       if (row[1] === simplified) return row;
       const display = [...row]; display[1] = simplified; return display;
+    });
+  }
+  function page(groups, type) {
+    postMessage({ type, request, groups: groups.map(({ id, offset = 0 }) => {
+      const group = matchesByGroup.find(item => item.id === id);
+      return group ? { id, count: group.matches.length, offset, rows: rowsFor(group, offset) } : { id, count: 0, offset, rows: [] };
     }) });
   }
   onmessage = e => {
     const message = e.data;
     if (message.type === 'init') { index.add(message.rows, true, message.hanViet); postMessage({ type: 'legacy-ready' }); loadPrimary(); }
     if (message.type === 'retry') loadPrimary();
-    if (message.type === 'search') { request = message.request; matches = index.query(message.query, message.mode); page(); }
-    if (message.type === 'more' && message.request === request) page(message.offset);
+    if (message.type === 'search-batch') {
+      request = message.request;
+      pageSize = message.groups.length > 1 ? 12 : 24;
+      matchesByGroup = message.groups.map(group => ({ ...group, matches: index.query(group.query, message.mode) }));
+      page(matchesByGroup.map(group => ({ id: group.id })), 'results-batch');
+    }
+    if (message.type === 'more-batch' && message.request === request) page(message.groups, 'more-batch');
   };
 }

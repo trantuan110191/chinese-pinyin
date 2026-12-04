@@ -2,38 +2,87 @@
   'use strict';
   const input = document.getElementById('q'), list = document.getElementById('list'), more = document.getElementById('more');
   const state = document.getElementById('state'), clear = document.getElementById('clear'), sourceState = document.getElementById('source-state');
+  const groupPicker = document.getElementById('group-picker'), groupButtons = document.getElementById('group-buttons');
   const retry = document.getElementById('retry-source'), checks = [...document.querySelectorAll('#fields input')];
   const modeButtons = [...document.querySelectorAll('.mode-btn')], themeButtons = [...document.querySelectorAll('.theme-btn')];
   let visible = checks.filter(c => c.checked).map(c => c.name), mode = 'exact', request = 0, composing = false, timer;
-  let displayed = [], count = 0, busy = false, sources = [];
-  const worker = new Worker('lookup-worker.js?v=3');
+  let resultGroups = [], activeGroup = 'all', busy = false, sources = [], validationMessage = '';
+  const maxGroups = 10;
+  const worker = new Worker('lookup-worker.js?v=4');
   const rows = JSON.parse(document.getElementById('data').textContent);
   worker.postMessage({ type: 'init', rows, hanViet: window.HSK5_HAN_VIET_DATA?.rows || [] });
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function parseQueries() {
+    const seen = new Set();
+    return input.value.split(/[,，]/u).map(value => value.trim()).filter(value => {
+      const key = value.normalize('NFC').toLocaleLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+  }
+  function getVisibleGroups() { return activeGroup === 'all' ? resultGroups : resultGroups.filter(group => group.id === activeGroup); }
+  function updateState() {
+    const total = resultGroups.reduce((sum, group) => sum + group.count, 0);
+    const shown = resultGroups.length > 1 ? `${total.toLocaleString('vi-VN')} từ · ${resultGroups.length} nhóm` : `${total.toLocaleString('vi-VN')} kết quả`;
+    state.textContent = busy && !total ? 'Đang tìm…' : `${mode === 'exact' ? 'Chính xác' : 'Thông minh'} · ${shown}`;
+  }
+  function renderGroupPicker() {
+    groupPicker.hidden = resultGroups.length < 2 || !!validationMessage;
+    groupButtons.replaceChildren();
+    if (groupPicker.hidden) return;
+    const addButton = (id, label) => {
+      const button = el('button', 'group-btn', label);
+      button.type = 'button'; button.dataset.group = id;
+      button.setAttribute('aria-pressed', String(activeGroup === id));
+      groupButtons.append(button);
+    };
+    const total = resultGroups.reduce((sum, group) => sum + group.count, 0);
+    addButton('all', `Tất cả (${total})`);
+    for (const group of resultGroups) addButton(group.id, `${group.query} (${group.count})`);
+  }
+  function makeCard(r, groupId) {
+    const card = el('article', 'result'), head = el('div', 'wordhead');
+    card.dataset.source = r[6] < 0 ? 'legacy' : r[6] === 0 ? 'hanzivoice' : 'context';
+    card.dataset.word = r[1];
+    if (groupId !== undefined) card.dataset.group = groupId;
+    if (visible.includes('hanzi')) head.append(el('span', 'hanzi', r[1]));
+    if (visible.includes('pinyin')) head.append(el('span', 'pinyin', r[0]));
+    if (head.childNodes.length) card.append(head);
+    card.append(el('div', 'source-label', r[6] < 0 ? 'Kho trước · 7.126 mục' : sources[r[6]] || 'HanziVoice'));
+    if (visible.includes('hv') && r[5]) { const row = el('div', 'posline hanviet'); row.append(el('span', 'pos-label', 'Hán–Việt'), el('span', 'pos-value', r[5])); card.append(row); }
+    if (visible.includes('pos') && r[4]) { const row = el('div', 'posline'); row.append(el('span', 'pos-label', 'Từ loại'), el('span', 'pos-value', r[4])); card.append(row); }
+    const body = el('div', 'meanings');
+    for (const [field, label, value] of [['vi', 'VI', r[2]], ['en', 'EN', r[3]]]) {
+      if (visible.includes(field) && value) { const d = el('div', 'definition ' + field); d.append(el('span', 'lang', label), el('span', 'meaning', value)); body.append(d); }
+    }
+    if (body.childNodes.length) card.append(body);
+    return card;
+  }
   function render() {
     list.replaceChildren();
+    list.classList.toggle('grouped', resultGroups.length > 1);
     if (!input.value.trim()) { list.append(el('div', 'blank', 'Gõ từ cần tra vào ô phía trên.')); more.hidden = true; return; }
-    if (!displayed.length) { list.append(el('div', 'blank', busy ? 'Đang tìm…' : 'Không tìm thấy từ trong các nguồn đã nạp.')); more.hidden = true; return; }
+    if (validationMessage) { list.append(el('div', 'blank', validationMessage)); more.hidden = true; return; }
+    if (!busy && !resultGroups.some(group => group.count)) { list.append(el('div', 'blank', 'Không tìm thấy từ trong các nguồn đã nạp.')); more.hidden = true; return; }
+    const visibleGroups = getVisibleGroups();
+    const hasRows = visibleGroups.some(group => group.rows.length);
+    if (!hasRows && busy) { list.append(el('div', 'blank', 'Đang tìm…')); more.hidden = true; return; }
     const frag = document.createDocumentFragment();
-    for (const r of displayed) {
-      const card = el('article', 'result'), head = el('div', 'wordhead');
-      card.dataset.source = r[6] < 0 ? 'legacy' : r[6] === 0 ? 'hanzivoice' : 'context';
-      card.dataset.word = r[1];
-      if (visible.includes('hanzi')) head.append(el('span', 'hanzi', r[1]));
-      if (visible.includes('pinyin')) head.append(el('span', 'pinyin', r[0]));
-      if (head.childNodes.length) card.append(head);
-      card.append(el('div', 'source-label', r[6] < 0 ? 'Kho trước · 7.126 mục' : sources[r[6]] || 'HanziVoice'));
-      if (visible.includes('hv') && r[5]) { const row = el('div', 'posline hanviet'); row.append(el('span', 'pos-label', 'Hán–Việt'), el('span', 'pos-value', r[5])); card.append(row); }
-      if (visible.includes('pos') && r[4]) { const row = el('div', 'posline'); row.append(el('span', 'pos-label', 'Từ loại'), el('span', 'pos-value', r[4])); card.append(row); }
-      const body = el('div', 'meanings');
-      for (const [field, label, value] of [['vi', 'VI', r[2]], ['en', 'EN', r[3]]]) {
-        if (visible.includes(field) && value) { const d = el('div', 'definition ' + field); d.append(el('span', 'lang', label), el('span', 'meaning', value)); body.append(d); }
+    for (const group of visibleGroups) {
+      if (resultGroups.length === 1) {
+        for (const row of group.rows) frag.append(makeCard(row, group.id));
+        continue;
       }
-      if (body.childNodes.length) card.append(body);
-      frag.append(card);
+      const section = el('section', 'result-group');
+      const heading = el('h2', 'group-heading', `${group.query} · ${group.count} từ`);
+      section.append(heading);
+      const cards = el('div', 'group-results');
+      for (const row of group.rows) cards.append(makeCard(row, group.id));
+      if (!group.count) cards.append(el('div', 'group-empty', 'Không tìm thấy cụm này.'));
+      section.append(cards); frag.append(section);
     }
     list.append(frag);
-    more.hidden = displayed.length >= count;
+    more.hidden = !visibleGroups.some(group => group.rows.length < group.count);
     more.disabled = busy;
   }
   function search(immediate = false) {
@@ -41,11 +90,16 @@
     const query = input.value.trim();
     clear.hidden = !query;
     const id = ++request;
-    displayed = []; count = 0; busy = !!query;
+    validationMessage = '';
+    const queries = parseQueries();
+    if (queries.length > maxGroups) validationMessage = `Tra tối đa ${maxGroups} cụm mỗi lần để giữ tốc độ.`;
+    resultGroups = validationMessage ? [] : queries.map((value, index) => ({ id: String(index), query: value, rows: [], count: 0 }));
+    activeGroup = 'all'; busy = !!query && !validationMessage;
     list.setAttribute('aria-busy', String(busy));
-    state.textContent = query ? 'Đang tìm…' : 'Nhập từ để bắt đầu tra.';
+    state.textContent = query ? (validationMessage || 'Đang tìm…') : 'Nhập từ để bắt đầu tra.';
+    renderGroupPicker();
     render();
-    if (query) timer = setTimeout(() => worker.postMessage({ type: 'search', query, mode, request: id }), immediate ? 0 : 100);
+    if (queries.length && !validationMessage) timer = setTimeout(() => worker.postMessage({ type: 'search-batch', groups: resultGroups.map(({ id: groupId, query: value }) => ({ id: groupId, query: value })), mode, request: id }), immediate ? 0 : 100);
   }
   worker.onmessage = e => {
     const message = e.data;
@@ -58,10 +112,21 @@
       retry.hidden = true;
       if (!composing) search(true);
     }
-    if (message.type === 'results' && message.request === request && message.offset === displayed.length) {
-      displayed.push(...message.rows); count = message.count; busy = false;
+    if (message.type === 'results-batch' && message.request === request) {
+      const groups = new Map(message.groups.map(group => [group.id, group]));
+      resultGroups = resultGroups.map(group => ({ ...group, ...(groups.get(group.id) || {}) }));
+      busy = false;
       list.setAttribute('aria-busy', 'false');
-      state.textContent = (mode === 'exact' ? 'Chính xác' : 'Thông minh') + ' · ' + count.toLocaleString('vi-VN') + ' kết quả';
+      updateState(); renderGroupPicker();
+      render();
+    }
+    if (message.type === 'more-batch' && message.request === request) {
+      const groups = new Map(message.groups.map(group => [group.id, group]));
+      resultGroups = resultGroups.map(group => {
+        const moreGroup = groups.get(group.id);
+        return moreGroup ? { ...group, rows: [...group.rows, ...moreGroup.rows] } : group;
+      });
+      busy = false; updateState(); renderGroupPicker();
       render();
     }
   };
@@ -82,10 +147,22 @@
     });
   }
   checks.forEach(c => c.addEventListener('change', () => { const picked = checks.filter(x => x.checked).map(x => x.name); if (!picked.length) { c.checked = true; return; } visible = picked; render(); }));
+  groupButtons.addEventListener('click', event => {
+    const button = event.target.closest('button[data-group]');
+    if (!button) return;
+    activeGroup = button.dataset.group;
+    renderGroupPicker(); render();
+  });
   input.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); request++; });
   input.addEventListener('compositionend', () => { composing = false; search(); });
   input.addEventListener('input', e => { if (!composing && !e.isComposing) search(); });
   clear.addEventListener('click', () => { input.value = ''; search(); input.focus(); });
-  more.addEventListener('click', () => { if (busy) return; busy = true; more.disabled = true; worker.postMessage({ type: 'more', request, offset: displayed.length }); });
+  more.addEventListener('click', () => {
+    if (busy) return;
+    const groups = getVisibleGroups().filter(group => group.rows.length < group.count).map(group => ({ id: group.id, offset: group.rows.length }));
+    if (!groups.length) return;
+    busy = true; more.disabled = true;
+    worker.postMessage({ type: 'more-batch', request, groups });
+  });
   document.querySelectorAll('.example').forEach(b => b.addEventListener('click', () => { input.value = b.dataset.term; search(true); input.focus(); }));
 })();
