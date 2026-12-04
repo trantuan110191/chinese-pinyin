@@ -3,10 +3,14 @@
   const input = document.getElementById('q'), list = document.getElementById('list'), more = document.getElementById('more');
   const state = document.getElementById('state'), clear = document.getElementById('clear'), sourceState = document.getElementById('source-state');
   const groupPicker = document.getElementById('group-picker'), groupButtons = document.getElementById('group-buttons');
+  const comparePanel = document.getElementById('compare-panel'), compareTitle = document.getElementById('compare-title');
+  const compareStatus = document.getElementById('compare-status'), compareGrid = document.getElementById('compare-grid');
+  const clearComparison = document.getElementById('clear-comparison');
   const retry = document.getElementById('retry-source'), checks = [...document.querySelectorAll('#fields input')];
   const modeButtons = [...document.querySelectorAll('.mode-btn')], themeButtons = [...document.querySelectorAll('.theme-btn')];
   let visible = checks.filter(c => c.checked).map(c => c.name), mode = 'exact', request = 0, composing = false, timer;
   let resultGroups = [], activeGroup = 'all', busy = false, sources = [], validationMessage = '';
+  let selectedTerms = [], comparisonCatalog = new Map();
   const maxGroups = 10;
   const worker = new Worker('lookup-worker.js?v=4');
   const rows = JSON.parse(document.getElementById('data').textContent);
@@ -40,8 +44,37 @@
     addButton('all', `Tất cả (${total})`);
     for (const group of resultGroups) addButton(group.id, `${group.query} (${group.count})`);
   }
+  function comparisonKey(row) { return row[1]; }
+  function comparisonCard(row) {
+    const card = el('article', 'comparison-card'), top = el('div', 'comparison-top'), head = el('div', 'comparison-wordhead');
+    if (visible.includes('hanzi')) head.append(el('span', 'comparison-hanzi', row[1]));
+    if (visible.includes('pinyin')) head.append(el('span', 'pinyin', row[0]));
+    if (head.childNodes.length) top.append(head);
+    const remove = el('button', 'compare-remove', 'Bỏ chọn');
+    remove.type = 'button'; remove.dataset.compareKey = comparisonKey(row);
+    remove.setAttribute('aria-label', `Bỏ ${row[1]} khỏi so sánh`);
+    top.append(remove); card.append(top);
+    if (visible.includes('hv') && row[5]) { const line = el('div', 'posline hanviet'); line.append(el('span', 'pos-label', 'Hán–Việt'), el('span', 'pos-value', row[5])); card.append(line); }
+    if (visible.includes('pos') && row[4]) { const line = el('div', 'posline'); line.append(el('span', 'pos-label', 'Từ loại'), el('span', 'pos-value', row[4])); card.append(line); }
+    const body = el('div', 'meanings');
+    for (const [field, label, value] of [['vi', 'VI', row[2]], ['en', 'EN', row[3]]]) {
+      if (visible.includes(field) && value) { const line = el('div', 'definition ' + field); line.append(el('span', 'lang', label), el('span', 'meaning', value)); body.append(line); }
+    }
+    if (body.childNodes.length) card.append(body);
+    return card;
+  }
+  function renderComparison() {
+    comparePanel.hidden = selectedTerms.length === 0;
+    compareTitle.textContent = `So sánh từ (${selectedTerms.length}/2)`;
+    compareStatus.textContent = selectedTerms.length === 1 ? 'Chọn thêm một từ trong kết quả để đặt cạnh nhau.' : 'Hai từ được đặt cạnh nhau để đối chiếu.';
+    compareGrid.replaceChildren();
+    for (const term of selectedTerms) compareGrid.append(comparisonCard(term.row));
+    if (selectedTerms.length === 1) compareGrid.append(el('div', 'compare-placeholder', 'Chọn thêm một từ'));
+  }
   function makeCard(r, groupId) {
     const card = el('article', 'result'), head = el('div', 'wordhead');
+    const key = comparisonKey(r);
+    comparisonCatalog.set(key, r);
     card.dataset.source = r[6] < 0 ? 'legacy' : r[6] === 0 ? 'hanzivoice' : 'context';
     card.dataset.word = r[1];
     if (groupId !== undefined) card.dataset.group = groupId;
@@ -56,9 +89,18 @@
       if (visible.includes(field) && value) { const d = el('div', 'definition ' + field); d.append(el('span', 'lang', label), el('span', 'meaning', value)); body.append(d); }
     }
     if (body.childNodes.length) card.append(body);
+    const actions = el('div', 'result-actions');
+    const selected = selectedTerms.some(term => term.key === key);
+    const compare = el('button', 'compare-toggle', selected ? 'Đã chọn' : 'So sánh');
+    compare.type = 'button'; compare.dataset.compareKey = key;
+    compare.setAttribute('aria-pressed', String(selected));
+    compare.setAttribute('aria-label', `${selected ? 'Bỏ chọn' : 'Chọn'} ${r[1]} để so sánh`);
+    actions.append(compare); card.append(actions);
     return card;
   }
   function render() {
+    comparisonCatalog = new Map();
+    renderComparison();
     list.replaceChildren();
     list.classList.toggle('grouped', resultGroups.length > 1);
     if (!input.value.trim()) { list.append(el('div', 'blank', 'Gõ từ cần tra vào ô phía trên.')); more.hidden = true; return; }
@@ -153,6 +195,30 @@
     activeGroup = button.dataset.group;
     renderGroupPicker(); render();
   });
+  list.addEventListener('click', event => {
+    const button = event.target.closest('button.compare-toggle');
+    if (!button) return;
+    const key = button.dataset.compareKey, selectedIndex = selectedTerms.findIndex(term => term.key === key);
+    if (selectedIndex >= 0) selectedTerms.splice(selectedIndex, 1);
+    else {
+      const row = comparisonCatalog.get(key);
+      if (!row) return;
+      if (selectedTerms.length >= 2) {
+        compareStatus.textContent = 'Đã chọn đủ 2 từ. Bỏ chọn một từ trước khi chọn từ khác.';
+        return;
+      }
+      selectedTerms.push({ key, row });
+    }
+    render();
+    if (selectedTerms.length === 2) comparePanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  compareGrid.addEventListener('click', event => {
+    const button = event.target.closest('button.compare-remove');
+    if (!button) return;
+    selectedTerms = selectedTerms.filter(term => term.key !== button.dataset.compareKey);
+    render();
+  });
+  clearComparison.addEventListener('click', () => { selectedTerms = []; render(); });
   input.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); request++; });
   input.addEventListener('compositionend', () => { composing = false; search(); });
   input.addEventListener('input', e => { if (!composing && !e.isComposing) search(); });
