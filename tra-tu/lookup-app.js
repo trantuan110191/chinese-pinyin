@@ -65,11 +65,12 @@
   }
   function renderComparison() {
     comparePanel.hidden = selectedTerms.length === 0;
-    compareTitle.textContent = `So sánh từ (${selectedTerms.length}/2)`;
-    compareStatus.textContent = selectedTerms.length === 1 ? 'Chọn thêm một từ trong kết quả để đặt cạnh nhau.' : 'Hai từ được đặt cạnh nhau để đối chiếu.';
+    compareTitle.textContent = `So sánh từ (${selectedTerms.length})`;
+    compareStatus.textContent = selectedTerms.length < 2
+      ? `Đã chọn ${selectedTerms.length} từ. Chọn thêm từ trong kết quả để đối chiếu.`
+      : `Đang đối chiếu ${selectedTerms.length} từ đã chọn.`;
     compareGrid.replaceChildren();
     for (const term of selectedTerms) compareGrid.append(comparisonCard(term.row));
-    if (selectedTerms.length === 1) compareGrid.append(el('div', 'compare-placeholder', 'Chọn thêm một từ'));
   }
   function makeCard(r, groupId) {
     const card = el('article', 'result'), head = el('div', 'wordhead');
@@ -203,14 +204,9 @@
     else {
       const row = comparisonCatalog.get(key);
       if (!row) return;
-      if (selectedTerms.length >= 2) {
-        compareStatus.textContent = 'Đã chọn đủ 2 từ. Bỏ chọn một từ trước khi chọn từ khác.';
-        return;
-      }
       selectedTerms.push({ key, row });
     }
     render();
-    if (selectedTerms.length === 2) comparePanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
   compareGrid.addEventListener('click', event => {
     const button = event.target.closest('button.compare-remove');

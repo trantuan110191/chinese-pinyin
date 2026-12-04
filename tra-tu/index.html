@@ -46,16 +46,15 @@ button:focus-visible,input:focus-visible{outline:2px solid #718392;outline-offse
 .compare-kicker{color:var(--active);font-size:10px;font-weight:750;letter-spacing:.12em}
 .compare-title{margin:2px 0 0;color:var(--fg);font-size:17px;line-height:1.35}
 .compare-status{margin:0 0 12px;color:var(--ink3);font-size:12px;line-height:1.55}
-.compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.comparison-card,.compare-placeholder{min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:11px;padding:13px;background:var(--surface2)}
+.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.comparison-card{min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:11px;padding:13px;background:var(--surface2)}
 .comparison-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px}
 .comparison-wordhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;min-width:0}
 .comparison-hanzi{color:var(--fg);font-size:27px;font-weight:650;line-height:1.4}
 .comparison-card .posline{margin-bottom:8px}
 .comparison-card .meanings{gap:8px}
-.compare-placeholder{display:grid;place-items:center;min-height:108px;border-style:dashed;color:var(--muted2);font-size:12px;text-align:center}
 @media(max-width:610px){.container{width:calc(100% - 18px);padding:20px 0 40px}.head{margin-bottom:13px}.head h1{font-size:30px}.sub{font-size:11.5px}.number{font-size:10px;padding:5px 8px}.searchpanel{padding:14px 13px}.searchrow{height:48px}.toggleline{gap:6px}.toggle{font-size:11px;padding:6px 8px}.legend{width:100%}.state{padding:10px 13px}.group-picker{padding:9px 13px;align-items:flex-start;flex-direction:column;gap:6px}.group-buttons{width:100%;padding-bottom:2px}.list,.group-results{grid-template-columns:1fr;gap:8px}.list.grouped{gap:16px}.result{padding:14px 13px 16px}.hanzi{font-size:24px}.pinyin{font-size:14px}.definition{font-size:13.5px;grid-template-columns:21px minmax(0,1fr);gap:9px}.wordhead{margin-bottom:7px}.examples{margin-left:0}}
-@media(max-width:610px){#compare-panel{margin:7px 7px 14px;padding:12px 9px}.compare-grid{gap:6px}.comparison-card,.compare-placeholder{padding:9px 8px}.comparison-hanzi{font-size:21px}.comparison-wordhead{gap:5px}.comparison-card .pinyin{font-size:11px}.compare-remove{padding:5px 6px;font-size:10px}.compare-title{font-size:15px}.compare-status{font-size:11px}}
+@media(max-width:610px){#compare-panel{margin:7px 7px 14px;padding:12px 9px}.compare-grid{grid-auto-flow:column;grid-auto-columns:minmax(185px,64vw);grid-template-columns:none;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:6px;scroll-snap-type:x proximity}.comparison-card{padding:9px 8px;scroll-snap-align:start}.comparison-hanzi{font-size:21px}.comparison-wordhead{gap:5px}.comparison-card .pinyin{font-size:11px}.compare-remove{padding:5px 6px;font-size:10px}.compare-title{font-size:15px}.compare-status{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* Màu giao diện thuần CSS, không ảnh, không thư viện. */
@@ -117,7 +116,7 @@ html{background:var(--page)!important;color:var(--fg)!important}body{background:
   <div class="list" id="list"><div class="blank">Gõ từ cần tra vào ô phía trên.</div></div>
   <button class="more" id="more" type="button" hidden>Xem thêm kết quả</button>
   <section id="compare-panel" hidden aria-labelledby="compare-title">
-   <div class="compare-head"><div><span class="compare-kicker">ĐỐI CHIẾU</span><h2 class="compare-title" id="compare-title">So sánh từ (0/2)</h2></div><button class="compare-clear" id="clear-comparison" type="button">Xóa lựa chọn</button></div>
+   <div class="compare-head"><div><span class="compare-kicker">ĐỐI CHIẾU</span><h2 class="compare-title" id="compare-title">So sánh từ (0)</h2></div><button class="compare-clear" id="clear-comparison" type="button">Xóa lựa chọn</button></div>
    <p class="compare-status" id="compare-status" role="status"></p>
    <div class="compare-grid" id="compare-grid"></div>
   </section>
