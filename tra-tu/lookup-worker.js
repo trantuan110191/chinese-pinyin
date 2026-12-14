@@ -138,9 +138,42 @@ else {
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       if (data.version !== '0.10.498.22' || !Array.isArray(data.rows) || !Array.isArray(data.sources)) throw new Error('Invalid dictionary');
+      let supplementVersion = data.version, overridesApplied = 0, supplementWarning = '';
+      try {
+        const supplementResponse = await fetch('hanzivoice-49853-overrides.json?v=1', { signal: AbortSignal.timeout(60000) });
+        if (!supplementResponse.ok) throw new Error('HTTP ' + supplementResponse.status);
+        const supplement = await supplementResponse.json();
+        if (supplement.version !== '0.10.498.53' || supplement.count !== 1561 || !Array.isArray(supplement.rows) || supplement.rows.length !== supplement.count) throw new Error('Invalid dictionary supplement');
+        if (supplement.rows.some(row => !Array.isArray(row) || row.length !== 3 || row.some(value => typeof value !== 'string'))) throw new Error('Invalid dictionary supplement rows');
+        const overrides = new Map(supplement.rows.map(([hanzi, pinyin, vi]) => [hanzi, { pinyin, vi }]));
+        const targets = data.rows.filter(row => row[6] === 0 && overrides.has(row[1]));
+        if (overrides.size !== supplement.count || targets.length !== supplement.count) throw new Error('Dictionary supplement coverage mismatch');
+        for (const row of targets) {
+          const entry = overrides.get(row[1]);
+          const aliases = Array.isArray(row[7]) ? [...row[7]] : ['', '', '', ''];
+          while (aliases.length < 4) aliases.push('');
+          const oldPinyin = String(row[0] || '').split(/[;/]/).map(value => value.trim()).filter(Boolean);
+          const pinyinAliases = String(aliases[0] || '').split(/[;/]/).map(value => value.trim()).filter(Boolean);
+          for (const value of oldPinyin) if (!pinyinAliases.includes(value)) pinyinAliases.push(value);
+          aliases[0] = pinyinAliases.join(';');
+          const oldVietnamese = String(row[2] || '').trim();
+          if (oldVietnamese && oldVietnamese !== entry.vi) {
+            const viAliases = String(aliases[2] || '').split(';').map(value => value.trim()).filter(Boolean);
+            if (!viAliases.includes(oldVietnamese)) viAliases.push(oldVietnamese);
+            aliases[2] = viAliases.join(';');
+          }
+          row[0] = entry.pinyin;
+          row[2] = entry.vi;
+          row[7] = aliases;
+        }
+        overridesApplied = targets.length;
+        supplementVersion = supplement.version;
+      } catch (_) {
+        supplementWarning = 'Không tải được phần Pinyin/nghĩa Việt 0.10.498.53; đang dùng từ điển nền.';
+      }
       index.add(data.rows);
       loaded = true;
-      postMessage({ type: 'ready', sources: data.sources, count: data.rows.length, total: index.rows.length });
+      postMessage({ type: 'ready', sources: data.sources, count: data.rows.length, total: index.rows.length, version: supplementVersion, overridesApplied, supplementWarning });
     } catch (_) { postMessage({ type: 'load-error' }); }
     finally { loading = false; }
   }

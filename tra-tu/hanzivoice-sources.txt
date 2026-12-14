@@ -1,7 +1,14 @@
-HanziVoice 0.10.498.22 - dữ liệu tra cứu bổ sung
+HanziVoice 0.10.498.22 - dữ liệu tra cứu nền; bổ sung dữ liệu chọn lọc 0.10.498.53
 
 Nguồn: HanziVoice_0.10.498.22_LITE_NESTED_SCROLL_NO_MP3.zip do người dùng cung cấp.
 SHA-256: 3f0bfbaa8c569caece792552ebe1ec39c34ace7139a823aed280c11d8990f49f
+
+Nguồn bổ sung: HanziVoice_0.10.498.53_LITE_1561_PINYIN_NGHIA_VIET_FULL.zip.
+Chỉ dùng BAO_CAO/498_53_PINYIN_TXT/PINYIN_OVERRIDE.json và SOURCE.txt:
+1.561 mục (1.559 thường + 2 đa âm), kiểm tra nguồn ghi nhận không có lỗi.
+Pinyin và nghĩa Việt trong SOURCE.txt được giữ nguyên; pinyin/nghĩa Việt cũ
+được giữ làm biến thể tìm kiếm khi có giá trị thay thế. Không đưa mã extension,
+MP3, timeline, báo cáo khác hay dữ liệu bài học mới lên website.
 
 Chỉ trích các trường: chữ, pinyin, nghĩa Việt/Anh, từ loại, âm Hán–Việt.
 Không chạy mã extension, không mang MP3, báo cáo hay dữ liệu nét viết lên web.
@@ -24,7 +31,11 @@ CC-CEDICT - https://cc-cedict.org/wiki/
 Creative Commons Attribution-ShareAlike 4.0 International
 https://creativecommons.org/licenses/by-sa/4.0/
 
-hanzivoice-49822.json là bản trích/chuyển định dạng cho tìm kiếm web;
+hanzivoice-49822.json là bản trích/chuyển định dạng nền cho tìm kiếm web;
 dữ liệu CC-CEDICT trong file tiếp tục theo CC BY-SA 4.0. Nội dung biên tập
 của HanziVoice được ghi nguồn từ ZIP người dùng cung cấp, không nhận là
 nội dung do website này dịch hoặc xác minh lại.
+
+hanzivoice-49853-overrides.json là phần bổ sung 1.561 mục Pinyin/nghĩa Việt
+theo nguồn trong gói 0.10.498.53; chỉ ghép vào các mục từ điển chung tương ứng.
+Không thay toàn bộ dữ liệu nền, mục học SGK/SBT, kho trước hoặc Hán–Việt.

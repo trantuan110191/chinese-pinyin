@@ -12,7 +12,7 @@
   let resultGroups = [], activeGroup = 'all', busy = false, sources = [], validationMessage = '';
   let selectedTerms = [], comparisonCatalog = new Map();
   const maxGroups = 10;
-  const worker = new Worker('lookup-worker.js?v=4');
+  const worker = new Worker('lookup-worker.js?v=5');
   const rows = JSON.parse(document.getElementById('data').textContent);
   worker.postMessage({ type: 'init', rows, hanViet: window.HSK5_HAN_VIET_DATA?.rows || [] });
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -150,8 +150,11 @@
     if (message.type === 'load-error') { sourceState.textContent = 'Chưa nạp được HanziVoice mới. Đang dùng kho trước.'; retry.hidden = false; }
     if (message.type === 'ready') {
       sources = message.sources;
-      sourceState.textContent = 'Ưu tiên HanziVoice · ' + message.count.toLocaleString('vi-VN') + ' mục. Kho trước được giữ để bổ sung.';
-      document.getElementById('dictionary-count').textContent = message.count.toLocaleString('vi-VN') + ' mục mới';
+      const supplementStatus = message.overridesApplied
+        ? 'Bổ sung Pinyin và nghĩa Việt cho ' + message.overridesApplied.toLocaleString('vi-VN') + ' mục.'
+        : message.supplementWarning || 'Đang dùng dữ liệu từ điển nền.';
+      sourceState.textContent = 'HanziVoice ' + message.version + ' · ' + message.count.toLocaleString('vi-VN') + ' mục. ' + supplementStatus + ' Kho trước được giữ nguyên.';
+      document.getElementById('dictionary-count').textContent = message.count.toLocaleString('vi-VN') + ' mục · v' + message.version.split('.').pop();
       retry.hidden = true;
       if (!composing) search(true);
     }
